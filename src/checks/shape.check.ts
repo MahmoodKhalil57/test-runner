@@ -16,7 +16,7 @@ const PROJECT = [
   "transformers",
   "payloadcms-config",
 ];
-const CONFIG_FOLDERS = ["actions", "collections", "endpoints", "globals", "i18n", "pages", "queries"];
+const CONFIG_FOLDERS = ["actions", "collections", "endpoints", "globals", "i18n", "pages", "queries", "widgets"];
 const CONFIG_FILES = ["config.ts", "links.ts", "pages.ts", "seed.ts", "shell.ts"];
 
 describe("The project has the standard shape", () => {
