@@ -102,7 +102,7 @@ export function testRunner<Provider>(
           provider: options.playwright({
             launchOptions: { args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"] },
             contextOptions: { timezoneId: "Etc/UTC" },
-          }),
+          }) as never,
           instances: [{ browser: "chromium" as const }],
         },
       },
