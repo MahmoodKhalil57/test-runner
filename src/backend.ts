@@ -1,4 +1,4 @@
-import { Engine, MemoryStore, RestApi, type BackendConfig, type Seeds } from "mock-runner/server";
+import { Engine, MemoryStore, RestApi, type BackendConfig, type Host, type Seeds } from "mock-runner/server";
 import { authCollection, personNamed, project, seeds, type Person } from "./project.ts";
 
 export class SnapshotStore extends MemoryStore {
@@ -41,6 +41,7 @@ export interface Skipped {
 export class Backend {
   readonly engine: Engine;
   readonly skipped: Skipped[];
+  host?: Host;
   readonly #api: RestApi;
   readonly #store: SnapshotStore;
   readonly #tokens = new Map<string, string>();
@@ -74,6 +75,7 @@ export class Backend {
 
   reset() {
     this.#store.restore();
+    this.host = undefined;
   }
 
   async signIn(person: Person): Promise<string> {
@@ -92,7 +94,7 @@ export class Backend {
   async send(method: string, path: string, options: { body?: unknown; as?: Person | string } = {}): Promise<Reply> {
     const who = typeof options.as === "string" ? personNamed(options.as) : options.as;
     const token = who ? await this.signIn(who) : undefined;
-    const r = await this.#api.handle(this.#request(method, path, options.body, token));
+    const r = await this.#api.handle(this.#request(method, path, options.body, token), this.host);
     const text = await r.text();
     let body: unknown = text;
     try {

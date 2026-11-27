@@ -216,4 +216,5 @@ Then("I am not allowed", (world: BusinessWorld) => {
 
 export { Given, Then, When } from "quickpickle";
 export type { Backend, Reply } from "../backend.ts";
+export type { Host } from "mock-runner/server";
 export { collectionNamed, globalNamed, personNamed, type Person } from "../project.ts";
