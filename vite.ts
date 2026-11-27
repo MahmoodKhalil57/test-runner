@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { quickpickle } from "quickpickle";
@@ -10,8 +10,8 @@ const packageDir = (name: string) =>
   path.dirname(realpathSync(createRequire(import.meta.url).resolve(`${name}/package.json`)));
 
 export interface TestRunnerOptions {
-  config: string;
-  seed: string;
+  config?: string;
+  seed?: string;
   features?: string[];
   steps?: string[];
   tours?: { features: string; messages: string; seed: string };
@@ -29,7 +29,25 @@ interface ProjectPlugin {
   load(id: string): string | null;
 }
 
-function projectModule(options: TestRunnerOptions): ProjectPlugin {
+type Resolved = TestRunnerOptions & { config: string; seed: string };
+
+const has = (rel: string) => existsSync(path.resolve(process.cwd(), rel));
+
+function withDefaults(options: TestRunnerOptions): Resolved {
+  return {
+    ...options,
+    config: options.config ?? "./src/config.ts",
+    seed: options.seed ?? "./src/seed.ts",
+    steps: options.steps ?? (has("features/steps/index.ts") ? ["./features/steps/index.ts"] : []),
+    tours:
+      options.tours ??
+      (has("features/tours")
+        ? { features: "./features/tours", messages: "./messages/tours", seed: "./src/seed/tours.json" }
+        : undefined),
+  };
+}
+
+function projectModule(options: Resolved): ProjectPlugin {
   let root = process.cwd();
   return {
     name: "test-runner:project",
@@ -59,8 +77,9 @@ function projectModule(options: TestRunnerOptions): ProjectPlugin {
 }
 
 export function testRunner<Provider>(
-  options: TestRunnerOptions & { playwright: (options: PlaywrightOptions) => Provider },
+  given: TestRunnerOptions & { playwright: (options: PlaywrightOptions) => Provider },
 ) {
+  const options = { ...withDefaults(given), playwright: given.playwright };
   const project = projectModule(options);
   const pickle: { name: string } = quickpickle({ skipTags: ["@skip", "@tour"] });
   return [

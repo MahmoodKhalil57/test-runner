@@ -1,6 +1,6 @@
 {
   "name": "test-runner",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Tests any Payload config and its seed: generated checks for the config, the seed and the backend, plus a Gherkin vocabulary for business features. Knows no project.",
   "type": "module",
@@ -21,9 +21,9 @@
     "@cucumber/gherkin": "32.2.0",
     "@cucumber/messages": "27.2.0",
     "axe-core": "4.14.1",
-    "mock-runner": "git+https://github.com/MahmoodKhalil57/mock-runner.git#v1.0.1",
+    "mock-runner": "git+https://github.com/MahmoodKhalil57/mock-runner.git#v1.1.0",
     "quickpickle": "1.11.2",
-    "saastemlycrm-design-system": "git+https://github.com/MahmoodKhalil57/saastemlycrm-design-system.git#v1.0.1"
+    "saastemlycrm-design-system": "git+https://github.com/MahmoodKhalil57/saastemlycrm-design-system.git#v1.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
