@@ -106,11 +106,12 @@ export class Backend {
   #request(method: string, path: string, body?: unknown, token?: string) {
     const headers: Record<string, string> = {};
     if (token) headers.cookie = `payload-token=${token}`;
-    if (body !== undefined) headers["content-type"] = "application/json";
+    const form = body instanceof FormData;
+    if (body !== undefined && !form) headers["content-type"] = "application/json";
     return new Request(`http://test.local${this.engine.apiRoute}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
   }
 }
