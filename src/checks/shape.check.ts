@@ -1,10 +1,18 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 const root = process.cwd();
 const at = (rel: string) => path.join(root, rel);
 const isDir = (rel: string) => existsSync(at(rel)) && statSync(at(rel)).isDirectory();
+const tsFiles = (rel: string): string[] =>
+  isDir(rel)
+    ? readdirSync(at(rel), { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? tsFiles(`${rel}/${e.name}`) : e.name.endsWith(".ts") ? [`${rel}/${e.name}`] : [],
+      )
+    : [];
+const REGISTRY = "lib/code.ts";
+const UNREGISTERED = new Set([REGISTRY, "lib/config.ts"]);
 
 const PROJECT = [
   "messages",
@@ -15,9 +23,12 @@ const PROJECT = [
   "validators",
   "transformers",
   "payloadcms-config",
+  "custom-ts",
+  "lib",
 ];
-const CONFIG_FOLDERS = ["actions", "collections", "endpoints", "globals", "i18n", "pages", "queries", "widgets"];
-const CONFIG_FILES = ["config.ts", "links.ts", "pages.ts", "seed.ts", "shell.ts"];
+const CONFIG_FOLDERS = ["actions", "collections", "endpoints", "globals", "pages", "queries", "widgets"];
+const CONFIG_FILES = ["config.ts", "links.ts", "shell.ts"];
+const OPTIONAL_FILES = ["pages.ts"];
 
 describe("The project has the standard shape", () => {
   it.each(PROJECT)("has %s/", (folder) => {
@@ -41,7 +52,7 @@ describe("The project has the standard shape", () => {
   });
 
   it("keeps nothing else at the top of payloadcms-config", () => {
-    const known = new Set([...CONFIG_FOLDERS, ...CONFIG_FILES]);
+    const known = new Set([...CONFIG_FOLDERS, ...CONFIG_FILES, ...OPTIONAL_FILES]);
     expect(readdirSync(at("payloadcms-config")).filter((entry) => !known.has(entry))).toEqual([]);
   });
 
@@ -51,5 +62,12 @@ describe("The project has the standard shape", () => {
 
   it("has test steps", () => {
     expect(existsSync(at("test-features/steps/index.ts"))).toBe(true);
+  });
+
+  it("registers every custom-ts and lib module in lib/code.ts", () => {
+    const registry = readFileSync(at(REGISTRY), "utf8");
+    const modules = [...tsFiles("custom-ts"), ...tsFiles("lib")].filter((file) => !UNREGISTERED.has(file));
+    const spec = (file: string) => (file.startsWith("lib/") ? `"./${file.slice(4)}"` : `"../${file}"`);
+    expect(modules.filter((file) => !registry.includes(spec(file)))).toEqual([]);
   });
 });

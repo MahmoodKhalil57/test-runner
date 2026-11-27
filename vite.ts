@@ -37,7 +37,7 @@ function withDefaults(options: TestRunnerOptions): Resolved {
   return {
     ...options,
     config: options.config ?? "./payloadcms-config/config.ts",
-    seed: options.seed ?? "./payloadcms-config/seed.ts",
+    seed: options.seed ?? "./lib/seed.ts",
     steps: options.steps ?? (has("test-features/steps/index.ts") ? ["./test-features/steps/index.ts"] : []),
     tours:
       options.tours ??
