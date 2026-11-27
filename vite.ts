@@ -36,13 +36,13 @@ const has = (rel: string) => existsSync(path.resolve(process.cwd(), rel));
 function withDefaults(options: TestRunnerOptions): Resolved {
   return {
     ...options,
-    config: options.config ?? "./src/config.ts",
-    seed: options.seed ?? "./src/seed.ts",
-    steps: options.steps ?? (has("features/steps/index.ts") ? ["./features/steps/index.ts"] : []),
+    config: options.config ?? "./payloadcms-config/config.ts",
+    seed: options.seed ?? "./payloadcms-config/seed.ts",
+    steps: options.steps ?? (has("test-features/steps/index.ts") ? ["./test-features/steps/index.ts"] : []),
     tours:
       options.tours ??
-      (has("features/tours")
-        ? { features: "./features/tours", messages: "./messages/tours", seed: "./src/seed/tours.json" }
+      (has("tour-features")
+        ? { features: "./tour-features", messages: "./messages/tours", seed: "./base-seed/tours.json" }
         : undefined),
   };
 }
@@ -100,7 +100,7 @@ export function testRunner<Provider>(
         name: "features",
         environment: "node",
         testTimeout: 30_000,
-        include: options.features ?? ["features/**/*.feature"],
+        include: options.features ?? ["test-features/**/*.feature"],
         setupFiles: [posix(path.join(here, "src/steps/index.ts")), ...(options.steps ?? [])],
       },
     },
