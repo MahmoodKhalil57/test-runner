@@ -5,7 +5,18 @@ import { describe, expect, it } from "vite-plus/test";
 const root = process.cwd();
 const at = (rel: string) => path.join(root, rel);
 
-const FOLDERS = ["actions", "collections", "endpoints", "format", "globals", "i18n", "pages", "queries", "seed"];
+const FOLDERS = [
+  "actions",
+  "collections",
+  "endpoints",
+  "globals",
+  "i18n",
+  "pages",
+  "queries",
+  "seed",
+  "transformers",
+  "validators",
+];
 const FILES = ["config.ts", "links.ts", "pages.ts", "seed.ts", "shell.ts"];
 const PROJECT = ["src", "features", "messages", "public", "package.json", "vite.config.ts", "tsconfig.json"];
 
