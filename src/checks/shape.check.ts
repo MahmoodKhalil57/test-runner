@@ -97,6 +97,28 @@ describe("The project has the standard shape", () => {
     expect([existsSync(at("messages/en.json")), existsSync(at("messages/ar.json"))]).toEqual([true, true]);
   });
 
+  const catalogs = (rel: string): string[] =>
+    isDir(rel)
+      ? [
+          ...(existsSync(at(`${rel}/en.json`)) ? [rel] : []),
+          ...readdirSync(at(rel), { withFileTypes: true })
+            .filter((e) => e.isDirectory())
+            .flatMap((e) => catalogs(`${rel}/${e.name}`)),
+        ]
+      : [];
+  it.each(catalogs("messages"))("translates every message in %s", (dir) => {
+    const keys = (l: string) =>
+      existsSync(at(`${dir}/${l}.json`))
+        ? Object.keys(JSON.parse(readFileSync(at(`${dir}/${l}.json`), "utf8")) as object).sort()
+        : [];
+    const en = keys("en");
+    const ar = new Set(keys("ar"));
+    expect({ missing: en.filter((k) => !ar.has(k)), extra: [...ar].filter((k) => !en.includes(k)) }).toEqual({
+      missing: [],
+      extra: [],
+    });
+  });
+
   it("has test steps", () => {
     expect(existsSync(at("test-features/steps/index.ts"))).toBe(true);
   });
