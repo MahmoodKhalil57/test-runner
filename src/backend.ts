@@ -1,5 +1,6 @@
 import { Engine, MemoryStore, RestApi, type BackendConfig, type Host, type Seeds } from "mock-runner/server";
-import { authCollection, personNamed, project, seeds, type Person } from "./project.ts";
+import { ViewApi } from "saastemlycrm-design-system/payload";
+import { authCollection, personNamed, project, seeds, views, type Person } from "./project.ts";
 
 export class SnapshotStore extends MemoryStore {
   #saved?: {
@@ -94,7 +95,11 @@ export class Backend {
   async send(method: string, path: string, options: { body?: unknown; as?: Person | string } = {}): Promise<Reply> {
     const who = typeof options.as === "string" ? personNamed(options.as) : options.as;
     const token = who ? await this.signIn(who) : undefined;
-    const r = await this.#api.handle(this.#request(method, path, options.body, token), this.host);
+    const front = new ViewApi(views, (request) => this.#api.handle(request, this.host), {
+      apiRoute: this.engine.apiRoute,
+      users: authCollection().slug,
+    });
+    const r = await front.handle(this.#request(method, path, options.body, token));
     const text = await r.text();
     let body: unknown = text;
     try {

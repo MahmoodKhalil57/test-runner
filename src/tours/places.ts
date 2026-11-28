@@ -1,5 +1,5 @@
 import type { CollectionConfig } from "payload";
-import { collectionNamed, labelOf, personNamed, project, seeds } from "../project.ts";
+import { collectionNamed, dashboard, labelOf, personNamed, project, seeds } from "../project.ts";
 import type { Places } from "./compile.ts";
 
 interface View {
@@ -18,7 +18,7 @@ const pageNames = (v: View) =>
   );
 
 const rootPages = () =>
-  Object.values(viewsOf(project)).filter((v) => v.path && v.path !== "/" && !v.path.includes(":"));
+  Object.values(viewsOf(dashboard)).filter((v) => v.path && v.path !== "/" && !v.path.includes(":"));
 
 const editTabs = (c: CollectionConfig) =>
   Object.values((viewsOf(c) as unknown as { edit?: Record<string, View> }).edit ?? {}).filter((v) => v.path);

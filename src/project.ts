@@ -1,9 +1,11 @@
 /// <reference path="./virtual.d.ts" />
 import { seedsFromGlob, type BackendConfig } from "mock-runner/server";
 import type { CollectionConfig, GlobalConfig } from "payload";
-import { config, seedModules } from "virtual:test-runner/project";
+import { config, dashboard as dashboardConfig, seedModules, views as viewList } from "virtual:test-runner/project";
 
 export const project: BackendConfig = config;
+export const views = viewList;
+export const dashboard: BackendConfig = dashboardConfig;
 export const seeds = seedsFromGlob(seedModules);
 
 export function labelOf(value: unknown, locale = "en"): string | undefined {

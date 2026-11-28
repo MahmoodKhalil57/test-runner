@@ -11,9 +11,10 @@ const tsFiles = (rel: string): string[] =>
         e.isDirectory() ? tsFiles(`${rel}/${e.name}`) : e.name.endsWith(".ts") ? [`${rel}/${e.name}`] : [],
       )
     : [];
-const REGISTRY = "lib/code.ts";
-const UNREGISTERED = new Set([REGISTRY, "lib/config.ts"]);
+const REGISTRIES = new Set(["lib/code.ts", "lib/code-frontend.ts", "lib/config.ts"]);
 
+const BACKEND = "payloadcms-config-backend";
+const FRONTEND = "payloadcms-config-frontend";
 const PROJECT = [
   "messages",
   "test-features",
@@ -22,13 +23,33 @@ const PROJECT = [
   "mock-seed",
   "validators",
   "transformers",
-  "payloadcms-config",
-  "custom-ts",
+  BACKEND,
+  FRONTEND,
+  "custom-ts-backend",
+  "custom-ts-frontend",
   "lib",
 ];
-const CONFIG_FOLDERS = ["actions", "collections", "endpoints", "globals", "pages", "queries", "widgets"];
-const CONFIG_FILES = ["config.ts", "links.ts", "shell.ts"];
-const OPTIONAL_FILES = ["pages.ts"];
+const SIDES = {
+  [BACKEND]: { folders: ["collections", "endpoints", "globals"], files: ["config.ts", "shell.ts"], optional: [] },
+  [FRONTEND]: {
+    folders: ["actions", "endpoints", "pages", "queries", "widgets"],
+    files: ["config.ts", "links.ts"],
+    optional: ["pages.ts"],
+  },
+};
+
+const RUNTIME_IMPORT = /^import (?!type\b)[^;]*?from "([^"]+)";/gms;
+const runtimeImports = (file: string) =>
+  [...readFileSync(at(file), "utf8").matchAll(RUNTIME_IMPORT)]
+    .map((m) => m[1]!)
+    .filter((s) => s.startsWith("."))
+    .map((s) => path.posix.normalize(path.posix.join(path.posix.dirname(file), s)));
+const importing = (dirs: string[], forbidden: string) =>
+  dirs.flatMap(tsFiles).flatMap((file) =>
+    runtimeImports(file)
+      .filter((s) => s.startsWith(`${forbidden}/`))
+      .map((s) => `${file} → ${s}`),
+  );
 
 describe("The project has the standard shape", () => {
   it.each(PROJECT)("has %s/", (folder) => {
@@ -39,21 +60,37 @@ describe("The project has the standard shape", () => {
     expect(existsSync(at(file))).toBe(true);
   });
 
-  it.each(CONFIG_FOLDERS)("has payloadcms-config/%s/", (folder) => {
-    expect(isDir(`payloadcms-config/${folder}`)).toBe(true);
+  describe.each(Object.entries(SIDES))("%s", (side, { folders, files, optional }) => {
+    it.each(folders)("has %s/", (folder) => {
+      expect(isDir(`${side}/${folder}`)).toBe(true);
+    });
+
+    it.each(files)("has %s", (file) => {
+      expect(existsSync(at(`${side}/${file}`))).toBe(true);
+    });
+
+    it("has an endpoints index", () => {
+      expect(existsSync(at(`${side}/endpoints/index.ts`))).toBe(true);
+    });
+
+    it("keeps nothing else at its top", () => {
+      const known = new Set([...folders, ...files, ...optional]);
+      expect(readdirSync(at(side)).filter((entry) => !known.has(entry))).toEqual([]);
+    });
+
+    it("loads no code at runtime, only names it", () => {
+      expect([...importing([side], "custom-ts-backend"), ...importing([side], "custom-ts-frontend")]).toEqual([]);
+    });
   });
 
-  it.each(CONFIG_FILES)("has payloadcms-config/%s", (file) => {
-    expect(existsSync(at(`payloadcms-config/${file}`))).toBe(true);
-  });
-
-  it("has an endpoints index", () => {
-    expect(existsSync(at("payloadcms-config/endpoints/index.ts"))).toBe(true);
-  });
-
-  it("keeps nothing else at the top of payloadcms-config", () => {
-    const known = new Set([...CONFIG_FOLDERS, ...CONFIG_FILES, ...OPTIONAL_FILES]);
-    expect(readdirSync(at("payloadcms-config")).filter((entry) => !known.has(entry))).toEqual([]);
+  it("never loads backend code in the browser", () => {
+    const browser = [FRONTEND, "custom-ts-frontend", "lib"].flatMap(tsFiles).filter((file) => file !== "lib/code.ts");
+    const loaded = browser.flatMap((file) =>
+      runtimeImports(file)
+        .filter((s) => s.startsWith("custom-ts-backend/") || s === "lib/code.ts")
+        .map((s) => `${file} → ${s}`),
+    );
+    expect(loaded).toEqual([]);
   });
 
   it("keeps its message catalog in both languages", () => {
@@ -64,16 +101,23 @@ describe("The project has the standard shape", () => {
     expect(existsSync(at("test-features/steps/index.ts"))).toBe(true);
   });
 
-  it("registers every custom-ts and lib module in lib/code.ts", () => {
-    const registry = readFileSync(at(REGISTRY), "utf8");
-    const modules = [...tsFiles("custom-ts"), ...tsFiles("lib")].filter((file) => !UNREGISTERED.has(file));
+  it.each([
+    ["lib/code.ts", ["custom-ts-backend", "custom-ts-frontend", "lib"]],
+    ["lib/code-frontend.ts", ["custom-ts-frontend", "lib"]],
+  ])("registers every module %s needs", (registry, dirs) => {
+    const text = readFileSync(at(registry), "utf8");
+    const modules = dirs.flatMap(tsFiles).filter((file) => !REGISTRIES.has(file));
     const spec = (file: string) => (file.startsWith("lib/") ? `"./${file.slice(4)}"` : `"../${file}"`);
-    expect(modules.filter((file) => !registry.includes(spec(file)))).toEqual([]);
+    expect(modules.filter((file) => !text.includes(spec(file)))).toEqual([]);
+  });
+
+  it("registers no backend code for the browser", () => {
+    expect(readFileSync(at("lib/code-frontend.ts"), "utf8")).not.toContain("custom-ts-backend/");
   });
 
   it("enforces every state machine from custom-ts", () => {
     const machines = tsFiles("state-machines").map((file) => file.slice("state-machines/".length));
-    const code = tsFiles("custom-ts")
+    const code = [...tsFiles("custom-ts-backend"), ...tsFiles("custom-ts-frontend")]
       .map((file) => readFileSync(at(file), "utf8"))
       .join("\n");
     expect(machines.filter((file) => !code.includes(`state-machines/${file}"`))).toEqual([]);

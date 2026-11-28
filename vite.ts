@@ -11,6 +11,9 @@ const packageDir = (name: string) =>
 
 export interface TestRunnerOptions {
   config?: string;
+  frontend?: string;
+  code?: string;
+  frontendCode?: string;
   seed?: string;
   features?: string[];
   steps?: string[];
@@ -29,14 +32,23 @@ interface ProjectPlugin {
   load(id: string): string | null;
 }
 
-type Resolved = TestRunnerOptions & { config: string; seed: string };
+type Resolved = TestRunnerOptions & {
+  config: string;
+  frontend: string;
+  code: string;
+  frontendCode: string;
+  seed: string;
+};
 
 const has = (rel: string) => existsSync(path.resolve(process.cwd(), rel));
 
 function withDefaults(options: TestRunnerOptions): Resolved {
   return {
     ...options,
-    config: options.config ?? "./payloadcms-config/config.ts",
+    config: options.config ?? "./payloadcms-config-backend/config.ts",
+    frontend: options.frontend ?? "./payloadcms-config-frontend/config.ts",
+    code: options.code ?? "./lib/code.ts",
+    frontendCode: options.frontendCode ?? "./lib/code-frontend.ts",
     seed: options.seed ?? "./lib/seed.ts",
     steps: options.steps ?? (has("test-features/steps/index.ts") ? ["./test-features/steps/index.ts"] : []),
     tours:
@@ -59,7 +71,14 @@ function projectModule(options: Resolved): ProjectPlugin {
       if (id !== `\0${PROJECT}`) return null;
       const at = (p: string) => JSON.stringify(posix(path.resolve(root, p)));
       return [
-        `export { default as config } from ${at(options.config)};`,
+        'import { backendOf, dashboardOf, viewsOf } from "saastemlycrm-design-system/contracts";',
+        `import backend from ${at(options.config)};`,
+        `import frontend from ${at(options.frontend)};`,
+        `import { code } from ${at(options.code)};`,
+        `import { code as frontendCode } from ${at(options.frontendCode)};`,
+        "export const config = backendOf(backend, code);",
+        "export const views = viewsOf(frontend, frontendCode);",
+        "export const dashboard = dashboardOf(backend, frontend, frontendCode);",
         `import * as seed from ${at(options.seed)};`,
         "export const seedModules = seed.seedModules;",
         "export const seedUsers = seed.seedUsers;",

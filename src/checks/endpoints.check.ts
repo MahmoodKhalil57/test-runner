@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { backend } from "../backend.ts";
-import { people, project } from "../project.ts";
+import { people, project, views } from "../project.ts";
 
-const endpoints = (project.endpoints ?? []).map((e) => {
+const endpoints = [...(project.endpoints ?? []), ...views].map((e) => {
   const method = String(e.method ?? "get").toUpperCase();
   return [`${method} ${e.path}`, method, e.path.replace(/:[A-Za-z]+/g, "missing")] as const;
 });
