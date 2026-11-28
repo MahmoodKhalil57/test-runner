@@ -1,7 +1,8 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { quickpickle } from "quickpickle";
+import { toGherkin, type FeatureMachine } from "./src/features/sm.ts";
 
 const here = import.meta.dirname;
 const PROJECT = "virtual:test-runner/project";
@@ -42,6 +43,29 @@ type Resolved = TestRunnerOptions & {
 
 const has = (rel: string) => existsSync(path.resolve(process.cwd(), rel));
 
+export const GENERATED = "node_modules/.cache/test-runner";
+
+const machinesIn = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? machinesIn(path.join(dir, e.name)) : e.name.endsWith(".json") ? [path.join(dir, e.name)] : [],
+      )
+    : [];
+
+export function writeFeatures(root = process.cwd()): void {
+  for (const kind of ["test-sm", "tour-sm"]) {
+    const from = path.join(root, kind);
+    const to = path.join(root, GENERATED, kind);
+    rmSync(to, { recursive: true, force: true });
+    for (const file of machinesIn(from)) {
+      const machine = JSON.parse(readFileSync(file, "utf8")) as FeatureMachine;
+      const out = path.join(to, path.relative(from, file).replace(/\.json$/, ".feature"));
+      mkdirSync(path.dirname(out), { recursive: true });
+      writeFileSync(out, toGherkin(machine));
+    }
+  }
+}
+
 function withDefaults(options: TestRunnerOptions): Resolved {
   return {
     ...options,
@@ -50,11 +74,11 @@ function withDefaults(options: TestRunnerOptions): Resolved {
     code: options.code ?? "./lib/code.ts",
     frontendCode: options.frontendCode ?? "./lib/code-frontend.ts",
     seed: options.seed ?? "./lib/seed.ts",
-    steps: options.steps ?? (has("test-features/steps/index.ts") ? ["./test-features/steps/index.ts"] : []),
+    steps: options.steps ?? (has("test-sm/steps/index.ts") ? ["./test-sm/steps/index.ts"] : []),
     tours:
       options.tours ??
-      (has("tour-features")
-        ? { features: "./tour-features", messages: "./messages/tours", seed: "./base-seed/tours.json" }
+      (has("tour-sm")
+        ? { features: `./${GENERATED}/tour-sm`, messages: "./messages/tours", seed: "./base-seed/tours.json" }
         : undefined),
   };
 }
@@ -98,6 +122,7 @@ function projectModule(options: Resolved): ProjectPlugin {
 export function testRunner<Provider>(
   given: TestRunnerOptions & { playwright: (options: PlaywrightOptions) => Provider },
 ) {
+  writeFeatures();
   const options = { ...withDefaults(given), playwright: given.playwright };
   const project = projectModule(options);
   const pickle: { name: string } = quickpickle({ skipTags: ["@skip", "@tour"] });
@@ -119,7 +144,8 @@ export function testRunner<Provider>(
         name: "features",
         environment: "node",
         testTimeout: 30_000,
-        include: options.features ?? ["test-features/**/*.feature"],
+        include: options.features ?? [`${GENERATED}/test-sm/**/*.feature`],
+        exclude: ["**/.git/**"],
         setupFiles: [posix(path.join(here, "src/steps/index.ts")), ...(options.steps ?? [])],
       },
     },

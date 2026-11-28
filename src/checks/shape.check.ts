@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { toGherkin, type FeatureMachine } from "../features/sm.ts";
 
 const root = process.cwd();
 const at = (rel: string) => path.join(root, rel);
@@ -17,8 +18,8 @@ const BACKEND = "payloadcms-config-backend";
 const FRONTEND = "payloadcms-config-frontend";
 const PROJECT = [
   "messages",
-  "test-features",
-  "tour-features",
+  "test-sm",
+  "tour-sm",
   "base-seed",
   "mock-seed",
   "validators",
@@ -120,7 +121,7 @@ describe("The project has the standard shape", () => {
   });
 
   it("has test steps", () => {
-    expect(existsSync(at("test-features/steps/index.ts"))).toBe(true);
+    expect(existsSync(at("test-sm/steps/index.ts"))).toBe(true);
   });
 
   it.each([
@@ -137,11 +138,22 @@ describe("The project has the standard shape", () => {
     expect(readFileSync(at("lib/code-frontend.ts"), "utf8")).not.toContain("custom-ts-backend/");
   });
 
+  const jsonFiles = (rel: string): string[] =>
+    isDir(rel)
+      ? readdirSync(at(rel), { withFileTypes: true }).flatMap((e) =>
+          e.isDirectory() ? jsonFiles(`${rel}/${e.name}`) : e.name.endsWith(".json") ? [`${rel}/${e.name}`] : [],
+        )
+      : [];
+  it.each([...jsonFiles("test-sm"), ...jsonFiles("tour-sm")])("%s reads as Gherkin", (file) => {
+    const machine = JSON.parse(readFileSync(at(file), "utf8")) as FeatureMachine;
+    expect(() => toGherkin(machine)).not.toThrow();
+  });
+
   it("enforces every state machine from custom-ts", () => {
-    const machines = tsFiles("state-machines").map((file) => file.slice("state-machines/".length));
+    const machines = tsFiles("business-sm").map((file) => file.slice("business-sm/".length));
     const code = [...tsFiles("custom-ts-backend"), ...tsFiles("custom-ts-frontend")]
       .map((file) => readFileSync(at(file), "utf8"))
       .join("\n");
-    expect(machines.filter((file) => !code.includes(`state-machines/${file}"`))).toEqual([]);
+    expect(machines.filter((file) => !code.includes(`business-sm/${file}"`))).toEqual([]);
   });
 });
