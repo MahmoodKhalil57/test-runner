@@ -70,4 +70,12 @@ describe("The project has the standard shape", () => {
     const spec = (file: string) => (file.startsWith("lib/") ? `"./${file.slice(4)}"` : `"../${file}"`);
     expect(modules.filter((file) => !registry.includes(spec(file)))).toEqual([]);
   });
+
+  it("enforces every state machine from custom-ts", () => {
+    const machines = tsFiles("state-machines").map((file) => file.slice("state-machines/".length));
+    const code = tsFiles("custom-ts")
+      .map((file) => readFileSync(at(file), "utf8"))
+      .join("\n");
+    expect(machines.filter((file) => !code.includes(`state-machines/${file}"`))).toEqual([]);
+  });
 });
