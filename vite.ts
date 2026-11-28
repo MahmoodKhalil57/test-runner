@@ -1,3 +1,4 @@
+import { writeConfigTypes } from "./src/config/mirror.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -69,8 +70,8 @@ export function writeFeatures(root = process.cwd()): void {
 function withDefaults(options: TestRunnerOptions): Resolved {
   return {
     ...options,
-    config: options.config ?? "./payloadcms-config-backend/config.ts",
-    frontend: options.frontend ?? "./payloadcms-config-frontend/config.ts",
+    config: options.config ?? "./lib/backend.ts",
+    frontend: options.frontend ?? "./lib/frontend.ts",
     code: options.code ?? "./lib/code.ts",
     frontendCode: options.frontendCode ?? "./lib/code-frontend.ts",
     seed: options.seed ?? "./lib/seed.ts",
@@ -123,6 +124,7 @@ export function testRunner<Provider>(
   given: TestRunnerOptions & { playwright: (options: PlaywrightOptions) => Provider },
 ) {
   writeFeatures();
+  writeConfigTypes(process.cwd());
   const options = { ...withDefaults(given), playwright: given.playwright };
   const project = projectModule(options);
   const pickle: { name: string } = quickpickle({ skipTags: ["@skip", "@tour"] });

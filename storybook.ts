@@ -32,6 +32,11 @@ interface Entry {
   pick?: string;
 }
 
+const TEXT = (root: string, dir: string) => [
+  `import { t } from ${JSON.stringify(posix(path.relative(dir, path.join(root, "lib/i18n.ts"))))};`,
+  'import { configLoader } from "saastemlycrm-design-system/contracts";',
+];
+
 function storiesFile(root: string, dir: string, title: string, entries: Entry[], steps = true): void {
   if (!entries.length) return;
   const spec = (file: string) => JSON.stringify(posix(path.relative(dir, file)));
@@ -40,9 +45,13 @@ function storiesFile(root: string, dir: string, title: string, entries: Entry[],
     'import { diagramOf, localize, stepsDiagramOf, type MachineConfig } from "saastemlycrm-design-system/contracts";',
     'import "saastemlycrm-design-system";',
     'import "saastemlycrm-design-system/styles.css";',
-    ...entries.map((e, i) =>
-      e.pick ? `import { ${e.pick} as m${i} } from ${spec(e.from)};` : `import m${i} from ${spec(e.from)};`,
-    ),
+    ...(entries.some((e) => e.pick) ? TEXT(root, dir) : []),
+    ...entries.map((e, i) => `import m${i} from ${spec(e.from)};`),
+    ...(entries.some((e) => e.pick)
+      ? [
+          `const load = configLoader({ ${entries.map((e, i) => `${JSON.stringify(posix(path.relative(root, e.from)))}: m${i}`).join(", ")} }, { "lib.i18n.t": t });`,
+        ]
+      : []),
     "",
     'const draw = (args: Record<string, unknown>) => Object.assign(document.createElement("ui-state-diagram"), args);',
     "const story = (m: unknown) => {",
@@ -53,7 +62,8 @@ function storiesFile(root: string, dir: string, title: string, entries: Entry[],
     `const meta = preview.meta({ title: ${JSON.stringify(title)}, render: draw, parameters: { layout: "padded" } });`,
     "",
     ...entries.map(
-      (e, i) => `export const ${e.name} = meta.story({ name: ${JSON.stringify(e.title)}, args: story(m${i}) });`,
+      (e, i) =>
+        `export const ${e.name} = meta.story({ name: ${JSON.stringify(e.title)}, args: story(${e.pick ? `load(${JSON.stringify(posix(path.relative(root, e.from)))}).${e.pick}` : `m${i}`}) });`,
     ),
     "",
   ];
@@ -71,13 +81,10 @@ export function writeMachineStories(root = process.cwd(), dir = path.join(root, 
     });
   storiesFile(root, dir, "Tests", json("test-sm"));
   storiesFile(root, dir, "Tours", json("tour-sm"));
-  const business = filesIn(path.join(root, "business-sm"), ".ts").flatMap((file) =>
-    [...readFileSync(file, "utf8").matchAll(/export const (\w+) = defineMachine\(/g)].map((m) => ({
-      name: exportName(m[1]!),
-      title: m[1]!,
-      from: file,
-      pick: m[1]!,
-    })),
+  const business = filesIn(path.join(root, "business-sm"), ".json").flatMap((file) =>
+    Object.keys(JSON.parse(readFileSync(file, "utf8")) as object)
+      .filter((name) => !name.startsWith("$"))
+      .map((name) => ({ name: exportName(name), title: name, from: file, pick: name })),
   );
   storiesFile(root, dir, "Business", business, false);
   return dir;

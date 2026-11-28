@@ -1,6 +1,7 @@
 /// <reference path="../virtual.d.ts" />
 import axe from "axe-core";
 import { Engine, RestApi } from "mock-runner/server";
+import { ViewApi } from "saastemlycrm-design-system/payload";
 import { dashboardOf, memoryPlace } from "saastemlycrm-design-system/app";
 import "saastemlycrm-design-system/styles.css";
 import "saastemlycrm-design-system/src/components/shell/app.ts";
@@ -17,7 +18,7 @@ import { seedUsers } from "virtual:test-runner/project";
 import { page } from "vite-plus/test/browser";
 import { SnapshotStore } from "../backend.ts";
 import { describe, expect, it } from "vite-plus/test";
-import { authCollection, people, project, seeds, type Person } from "../project.ts";
+import { authCollection, dashboard as screens, people, project, seeds, views, type Person } from "../project.ts";
 import { speak, type Direction } from "./language.ts";
 
 export type { Direction };
@@ -33,18 +34,23 @@ export interface Backend {
 
 export async function inPageBackend(): Promise<Backend> {
   const store = new SnapshotStore();
-  const api = new RestApi(new Engine(project, store), seeds, { session: "store", tools: false });
+  const engine = new Engine(project, store);
+  const api = new RestApi(engine, seeds, { session: "store", tools: false });
   await api.ready();
   store.save();
+  const front = new ViewApi(views, (request) => api.handle(request), {
+    apiRoute: engine.apiRoute,
+    users: authCollection().slug,
+  });
   const real = globalThis.fetch;
   globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    return new URL(request.url).pathname.startsWith("/api") ? api.handle(request) : real(input, init);
+    return new URL(request.url).pathname.startsWith("/api") ? front.handle(request) : real(input, init);
   };
   return { store, api };
 }
 
-const routes = dashboardOf({ config: project as unknown as MockConfig }).project;
+const routes = dashboardOf({ config: screens as unknown as MockConfig }).project;
 
 export function patternOf(href: string): string | null {
   const url = new URL(href, location.origin);
@@ -96,7 +102,7 @@ export async function signInAs(person: Person, dir: Direction) {
   for (const old of document.querySelectorAll("dashboard-provider")) old.remove();
   place.reset("/");
   const dashboard = dashboardOf({
-    config: localizeConfig(project as unknown as MockConfig),
+    config: localizeConfig(screens as unknown as MockConfig),
     seedUsers: seedUsers as never,
     place,
   });
