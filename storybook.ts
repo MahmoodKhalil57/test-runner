@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { designSystem } from "saastemlycrm-design-system/vite";
+import { designSystem, GENERATED } from "saastemlycrm-design-system/vite";
+import { coverage, signedItems } from "./src/trace.ts";
 import { mergeConfig, type UserConfig } from "vite-plus";
 import { writeFeatures } from "./vite.ts";
 
@@ -87,7 +88,38 @@ export function writeMachineStories(root = process.cwd(), dir = path.join(root, 
       .map((name) => ({ name: exportName(name), title: name, from: file, pick: name })),
   );
   storiesFile(root, dir, "Business", business, false);
+  bookFile(root, dir);
   return dir;
+}
+
+function bookFile(root: string, dir: string): void {
+  if (!existsSync(path.join(root, "lib/backend.ts"))) return;
+  const spec = (file: string) => JSON.stringify(posix(path.relative(dir, path.join(root, file))));
+  const story = (name: string, title: string, body: string) =>
+    `export const ${name} = meta.story({ name: ${JSON.stringify(title)}, loaders: [async () => ({ view: ${body} })], render: (_args, { loaded }) => loaded.view as HTMLElement, play: async ({ canvas }) => { await expect((await canvas.findAllByRole("row")).length).toBeGreaterThan(1); } });`;
+  const lines = [
+    `import preview from ${spec(".storybook/preview.ts")};`,
+    'import { backendOf } from "saastemlycrm-design-system/contracts";',
+    'import { expect } from "storybook/test";',
+    'import "saastemlycrm-design-system";',
+    'import "saastemlycrm-design-system/styles.css";',
+    'import { accessTable, fieldsTable, movesTable, signOffTable, type BookConfig } from "test-runner/book";',
+    `import backend from ${spec("lib/backend.ts")};`,
+    `import { code } from ${spec("lib/code.ts")};`,
+    "",
+    "const config = backendOf(backend, code) as unknown as BookConfig;",
+    `const moves = ${JSON.stringify(coverage(root))};`,
+    `const items = ${JSON.stringify(signedItems(root))};`,
+    "",
+    'const meta = preview.meta({ title: "Book", parameters: { layout: "padded" } });',
+    "",
+    story("Access", "Who can do what", "await accessTable(config)"),
+    story("Fields", "What each record holds", "fieldsTable(config)"),
+    story("Moves", "Which tests cover each move", "movesTable(moves)"),
+    story("SignOff", "Sign-off", "signOffTable(items)"),
+    "",
+  ];
+  writeFileSync(path.join(dir, "book.stories.ts"), lines.join("\n"));
 }
 
 export function machinesMain(storybookDir: string) {
@@ -96,6 +128,12 @@ export function machinesMain(storybookDir: string) {
     stories: ["./machines/*.stories.ts"],
     framework: "@storybook/web-components-vite",
     core: { disableTelemetry: true },
-    viteFinal: (config: UserConfig) => mergeConfig(config, { plugins: designSystem() }),
+    viteFinal: (config: UserConfig) =>
+      mergeConfig(config, {
+        plugins: designSystem(),
+        resolve: {
+          alias: [{ find: /^#i18n\//, replacement: `${posix(path.join(path.dirname(storybookDir), GENERATED))}/` }],
+        },
+      }),
   };
 }

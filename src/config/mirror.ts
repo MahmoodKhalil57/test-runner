@@ -31,13 +31,13 @@ export function configTypes(root: string): string {
     }
     return { file, value: v };
   };
-  const expr = (v: Json, file: string, depth: number, inArgs = false): string => {
+  const expr = (v: Json, file: string, depth: number): string => {
     if (depth > 200) throw new Error(`${file} nests $ref too deeply; look for a loop.`);
     if (v === null || typeof v !== "object") {
       return JSON.stringify(v);
     }
     if (Array.isArray(v)) {
-      const items = v.map((x) => expr(x, file, depth, inArgs)).join(", ");
+      const items = v.map((x) => expr(x, file, depth)).join(", ");
       return `[${items}]`;
     }
     if (typeof v.$t === "string") return "T";
@@ -45,16 +45,16 @@ export function configTypes(root: string): string {
     if (typeof v.$fn === "string") return `c[${JSON.stringify(v.$fn.slice(1))}]`;
     if (typeof v.$use === "string") {
       const args = Array.isArray(v.with) ? v.with : [];
-      return `c[${JSON.stringify(v.$use.slice(1))}](${args.map((x) => expr(x, file, depth, true)).join(", ")})`;
+      return `c[${JSON.stringify(v.$use.slice(1))}](${args.map((x) => expr(x, file, depth)).join(", ")})`;
     }
     if (typeof v.$ref === "string") {
       const [target = "", pointer = ""] = v.$ref.split("#");
       const hit = at(target || file, pointer);
-      return expr(hit.value, hit.file, depth + 1, inArgs);
+      return expr(hit.value, hit.file, depth + 1);
     }
     const props = Object.entries(v)
       .filter(([k]) => !k.startsWith("$"))
-      .map(([k, x]) => `${JSON.stringify(k)}: ${expr(x, file, depth, inArgs)}`);
+      .map(([k, x]) => `${JSON.stringify(k)}: ${expr(x, file, depth)}`);
     return `{ ${props.join(", ")} }`;
   };
   const libOnly = (v: Json, file: string, depth = 0): boolean => {

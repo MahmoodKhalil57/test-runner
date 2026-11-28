@@ -148,7 +148,11 @@ export function testRunner<Provider>(
         testTimeout: 30_000,
         include: options.features ?? [`${GENERATED}/test-sm/**/*.feature`],
         exclude: ["**/.git/**"],
-        setupFiles: [posix(path.join(here, "src/steps/index.ts")), ...(options.steps ?? [])],
+        setupFiles: [
+          posix(path.join(here, "src/steps/index.ts")),
+          posix(path.join(here, "src/steps/moves.ts")),
+          ...(options.steps ?? []),
+        ],
       },
     },
     {
