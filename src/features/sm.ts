@@ -191,7 +191,13 @@ function stepText(s: StepMeta, pad: string): string {
 
 const tagLine = (tags: string[] | undefined, pad: string) => (tags?.length ? [`${pad}${tags.join(" ")}`] : []);
 
-export function toGherkin(m: FeatureMachine): string {
+export interface FeatureForm {
+  feature: FeatureMachine["meta"]["feature"];
+  background?: NonNullable<FeatureMachine["meta"]["background"]> & { steps: StepMeta[] };
+  scenarios: (Scenario & { steps: StepMeta[] })[];
+}
+
+export function featureForm(m: FeatureMachine): FeatureForm {
   const parent = new Map<string, { from: string; meta: StepMeta | EndMeta }>();
   for (const [from, s] of Object.entries(m.states))
     for (const edge of Object.values(s.on ?? {})) parent.set(edge.target, { from, meta: edge.meta });
@@ -205,24 +211,43 @@ export function toGherkin(m: FeatureMachine): string {
     }
     return steps;
   };
-  const f = m.meta.feature;
+  const finals = Object.entries(m.states).filter(([, s]) => s.type === "final");
+  const plain = ({ label: _label, ...step }: StepMeta) => step;
+  return {
+    feature: m.meta.feature,
+    ...(m.meta.background
+      ? {
+          background: {
+            ...m.meta.background,
+            steps: (finals.length ? pathTo(finals[0]![0]) : []).filter((s) => s.background).map(plain),
+          },
+        }
+      : {}),
+    scenarios: finals.map(([state, s]) => ({
+      ...s.meta.scenario!,
+      steps: pathTo(state)
+        .filter((x) => !x.background)
+        .map(plain),
+    })),
+  };
+}
+
+export function gherkinOf(form: FeatureForm): string {
+  const f = form.feature;
   const lines: string[] = [];
   if (f.language) lines.push(`# language: ${f.language}`);
   lines.push(...tagLine(f.tags, ""), `${f.keyword}: ${f.name}`);
   if (f.description) lines.push(indent(f.description, "  "));
-  const finals = Object.entries(m.states).filter(([, s]) => s.type === "final");
-  const background = finals.length ? pathTo(finals[0]![0]).filter((s) => s.background) : [];
-  if (m.meta.background) {
-    const b = m.meta.background;
+  if (form.background) {
+    const b = form.background;
     lines.push("", `  ${b.keyword}:${b.name ? ` ${b.name}` : ""}`);
     if (b.description) lines.push(indent(b.description, "    "));
-    for (const s of background) lines.push(stepText(s, "    "));
+    for (const s of b.steps) lines.push(stepText(s, "    "));
   }
-  for (const [state, s] of finals) {
-    const sc = s.meta.scenario!;
+  for (const sc of form.scenarios) {
     lines.push("", ...tagLine(sc.tags, "  "), `  ${sc.keyword}: ${sc.name}`);
     if (sc.description) lines.push(indent(sc.description, "    "));
-    for (const step of pathTo(state).filter((x) => !x.background)) lines.push(stepText(step, "    "));
+    for (const step of sc.steps) lines.push(stepText(step, "    "));
     for (const e of sc.examples ?? []) {
       lines.push("", ...tagLine(e.tags, "    "), `    ${e.keyword}:${e.name ? ` ${e.name}` : ""}`);
       if (e.description) lines.push(indent(e.description, "      "));
@@ -231,6 +256,8 @@ export function toGherkin(m: FeatureMachine): string {
   }
   return lines.join("\n") + "\n";
 }
+
+export const toGherkin = (m: FeatureMachine): string => gherkinOf(featureForm(m));
 
 export function normalize(text: string) {
   const f = parse(text).feature!;
