@@ -21,15 +21,18 @@ export function configTypes(root: string): string {
   const files = new Map(
     SIDES.flatMap((s) => jsonFiles(root, s)).map((f) => [f, JSON.parse(readFileSync(path.join(root, f), "utf8"))]),
   );
-  const at = (file: string, pointer: string): { file: string; value: Json } => {
+  const at = (file: string, pointer: string): { file: string; value: Json; rest: string[] } => {
     let v: Json = files.get(file) as Json;
     if (v === undefined) throw new Error(`No config file "${file}".`);
-    for (const part of pointer.split("/").filter(Boolean)) {
+    const parts = pointer.split("/").filter(Boolean).map(decodeURIComponent);
+    for (let i = 0; i < parts.length; i++) {
+      if (v && typeof v === "object" && !Array.isArray(v) && (typeof v.$use === "string" || typeof v.$ref === "string"))
+        return { file, value: v, rest: parts.slice(i) };
       if (!v || typeof v !== "object") throw new Error(`${file}#${pointer} does not exist.`);
-      v = (v as Record<string, Json>)[decodeURIComponent(part)] as Json;
+      v = (v as Record<string, Json>)[parts[i]!] as Json;
       if (v === undefined) throw new Error(`${file}#${pointer} does not exist.`);
     }
-    return { file, value: v };
+    return { file, value: v, rest: [] };
   };
   const expr = (v: Json, file: string, depth: number): string => {
     if (depth > 200) throw new Error(`${file} nests $ref too deeply; look for a loop.`);
@@ -50,7 +53,7 @@ export function configTypes(root: string): string {
     if (typeof v.$ref === "string") {
       const [target = "", pointer = ""] = v.$ref.split("#");
       const hit = at(target || file, pointer);
-      return expr(hit.value, hit.file, depth + 1);
+      return `${expr(hit.value, hit.file, depth + 1)}${hit.rest.map((p) => `[${JSON.stringify(p)}]`).join("")}`;
     }
     const props = Object.entries(v)
       .filter(([k]) => !k.startsWith("$"))
